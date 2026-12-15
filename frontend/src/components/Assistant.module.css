@@ -101,6 +101,26 @@
   overflow-wrap: anywhere;
 }
 
+/* Réponse mise en forme (paragraphes, listes, gras) */
+.riche {
+  display: grid;
+  gap: 0.45rem;
+  overflow-wrap: anywhere;
+}
+
+.riche p,
+.riche ul,
+.riche ol {
+  margin: 0;
+}
+
+.riche ul,
+.riche ol {
+  padding-inline-start: 1.3rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
 .attente {
   margin: 0;
   align-self: flex-start;

@@ -51,8 +51,6 @@ class FauxPredicteur:
                                "probabilites": {"healthy": 0.05, "aculus": 0.87, "peacock_spot": 0.08},
                                "seuil": 0.8},
             "heatmap": png_base64() if avec_heatmap else None,
-            "versions": self.versions,
-            "timings": {"classification_ms": 35.0, "total_ms": 37.0},
         }
 
 
@@ -80,10 +78,8 @@ def test_predict_renvoie_la_chaine_complete(faux):
     r = faux.post("/predict", files={"fichier": ("feuille.jpg", photo_test(), "image/jpeg")})
     assert r.status_code == 200
     d = r.json()
-    assert set(d) == {"image", "classification", "heatmap", "versions", "timings"}
+    assert set(d) == {"image", "classification", "heatmap"}
     assert set(d["classification"]) == {"classe", "classe_predite", "confiance", "incertain", "probabilites", "seuil"}
-    assert set(d["versions"]) == {"classifieur"}
-    assert set(d["timings"]) == {"classification_ms", "total_ms"}
     assert base64.b64decode(d["image"])[:8] == b"\x89PNG\r\n\x1a\n"
 
 

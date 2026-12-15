@@ -14,20 +14,9 @@ import { verifierFichier } from './prepareImage'
 import type { Analyse } from './types'
 import css from './App.module.css'
 import Assistant from './components/Assistant'
-import Pipeline from './components/Pipeline'
 import SystemePage from './components/SystemePage'
 
 const MAX_HISTORIQUE = 12
-
-/** Lit une photo en URL de données (conservée avec l'analyse pour l'étape 1 du parcours). */
-function lireDataUrl(f: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const lecteur = new FileReader()
-    lecteur.onload = () => resolve(String(lecteur.result))
-    lecteur.onerror = () => reject(lecteur.error)
-    lecteur.readAsDataURL(f)
-  })
-}
 
 export default function App() {
   const { t, lang, setLang } = useI18n()
@@ -64,10 +53,9 @@ export default function App() {
     try {
       const chaine = await predire(fichier, fichier.name)
       const resultat = versPrediction(chaine)
-      // Photo envoyée (étape 1 du parcours) et image préparée (ce que voit le classifieur, à côté de la heatmap)
-      const photoOriginale = await lireDataUrl(fichier)
+      // Image préparée : ce que voit le classifieur, affichée à côté de la heatmap
       const photoPreparee = `data:image/png;base64,${chaine.image}`
-      const analyse: Analyse = { id: ++compteur.current, date: new Date(), photoPreparee, resultat, photoOriginale, chaine }
+      const analyse: Analyse = { id: ++compteur.current, date: new Date(), photoPreparee, resultat }
       setCourante(analyse)
       setHistorique((h) => [analyse, ...h].slice(0, MAX_HISTORIQUE))
       // Amène le résultat à l'écran (utile sur smartphone)
@@ -171,11 +159,6 @@ export default function App() {
               <div ref={resultatRef} className={css.resultat}>
                 <ResultCard analyse={courante} />
               </div>
-              {courante.chaine && courante.photoOriginale && (
-                <div className={css.pipelineBloc}>
-                  <Pipeline chaine={courante.chaine} photoOriginale={courante.photoOriginale} />
-                </div>
-              )}
               <div className={css.fiche}>
                 <DiseaseInfo key={classeFiche} classe={classeFiche!} />
               </div>

@@ -156,6 +156,52 @@ def test_au_plus_deux_passages_par_document(assistant):
     assert max(compte.values()) <= 2
 
 
+# ---------- refus du LLM et citations ----------
+QUESTION_SUJET = "Comment reconnaître les taches circulaires de l'œil de paon sur les feuilles ?"
+
+
+class LLMFixe(LLM):
+    """Renvoie toujours le même texte (simule une réponse précise du modèle)."""
+
+    def __init__(self, texte):
+        self.texte = texte
+
+    def generer(self, systeme, utilisateur):
+        return self.texte
+
+
+def test_la_marque_de_refus_donne_le_refus_standard_sans_sources(assistant):
+    from src.rag.pipeline import MARQUE_REFUS, MESSAGE_REFUS
+    assistant._llm = LLMFixe(MARQUE_REFUS)
+    rep = assistant.repondre(QUESTION_SUJET)
+    assert rep.refuse and rep.sources == [] and rep.texte == MESSAGE_REFUS["fr"]
+    assistant._llm = LLMFixe(f"Je ne peux pas répondre. {MARQUE_REFUS}")       # marque noyée dans une phrase
+    rep = assistant.repondre(QUESTION_SUJET, langue="ar")
+    assert rep.refuse and rep.sources == [] and rep.texte == MESSAGE_REFUS["ar"]
+
+
+def test_le_prompt_demande_la_marque_de_refus(assistant):
+    from src.rag.pipeline import MARQUE_REFUS
+    assistant.repondre(QUESTION_SUJET)
+    assert MARQUE_REFUS in assistant.llm.appels[0][0]
+
+
+def test_une_reponse_sans_citation_est_un_refus(assistant):
+    from src.rag.pipeline import MESSAGE_REFUS
+    assistant._llm = LLMFixe("Les sources ne décrivent pas ce point, consultez un ingénieur agronome.")
+    rep = assistant.repondre(QUESTION_SUJET)
+    assert rep.refuse and rep.sources == [] and rep.texte == MESSAGE_REFUS["fr"]
+
+
+def test_les_citations_entre_crochets_larges_sont_converties(assistant):
+    from src.rag.pipeline import normaliser_citations
+    assert normaliser_citations("Halo jaune【4】 et pluie【 1 】【2】.") == "Halo jaune[4] et pluie[1][2]."
+    assistant._llm = LLMFixe("Des taches brunes avec un halo jaune【1】.")
+    rep = assistant.repondre(QUESTION_SUJET)
+    assert not rep.refuse and rep.sources                      # réponse citée : ce n'est pas un refus
+    assert rep.texte == "Des taches brunes avec un halo jaune[1]."
+
+
 # ---------- API (mini-application : pas besoin du modèle de vision) ----------
 @pytest.fixture()
 def client(assistant):
@@ -207,6 +253,27 @@ def test_api_rag_health_pret(client):
     assert d["pret"] is True and d["passages"] > 0 and d["embeddings"].startswith("hachage")
 
 
+
+def test_api_rag_health_signale_la_cle_absente(client, assistant, tmp_path, monkeypatch):
+    """Index présent mais clé du fournisseur absente : indisponible dès /rag/health, sans afficher de clé."""
+    import src.rag.pipeline as pipeline
+    assistant.index.sauvegarder(tmp_path)
+    config = {**CONFIG, "index_dir": str(tmp_path), "llm": {"fournisseur": "groq", "groq": {"modele": "m"}}}
+    monkeypatch.setattr(pipeline, "charger_config_rag", lambda: config)
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    rag_routes.etat_rag.update(assistant=None, erreur=None)       # état d'une API qui démarre
+    rag_routes.charger_rag()
+    d = client.get("/rag/health").json()
+    assert d["pret"] is False and "GROQ_API_KEY" in d["erreur"]
+    assert client.post("/ask", json={"question": "Que faire contre l'œil de paon ?"}).status_code == 503
+
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test_secret")
+    rag_routes.charger_rag()
+    d = client.get("/rag/health").json()
+    assert d["pret"] is True and "gsk_test_secret" not in str(d)
+
+
 # ---------- Groq ----------
 def test_groq_sans_cle_leve_une_erreur_claire(monkeypatch):
     from src.rag.llm import ErreurLLM, creer_llm
@@ -231,3 +298,55 @@ def test_groq_lit_la_reponse(monkeypatch):
     llm = creer_llm({"fournisseur": "groq", "groq": {"modele": "m"}})
     assert llm.generer("s", "u") == "Bonjour [1]"
     assert vu["url"].endswith("/chat/completions") and vu["auth"] == "Bearer gsk_test"
+
+
+def _groq_simule(monkeypatch, reponses):
+    """Remplace httpx.post par une suite de réponses (ou d'exceptions) et supprime l'attente."""
+    import httpx
+
+    from src.rag.llm import LLMGroq, creer_llm
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    monkeypatch.setattr(LLMGroq, "ATTENTE_SECONDES", 0)
+    appels = []
+
+    def faux_post(url, json, timeout, headers):
+        appels.append(url)
+        r = reponses[len(appels) - 1]
+        if isinstance(r, Exception):
+            raise r
+        return httpx.Response(r, json={"choices": [{"message": {"content": "Bonjour [1]"}}]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", faux_post)
+    return creer_llm({"fournisseur": "groq", "groq": {"modele": "m"}}), appels
+
+
+@pytest.mark.parametrize("premiere", [429, 502, 503, "coupure"])
+def test_groq_retente_une_fois_sur_erreur_passagere(monkeypatch, premiere):
+    import httpx
+    erreur = httpx.ConnectError("coupure réseau") if premiere == "coupure" else premiere
+    llm, appels = _groq_simule(monkeypatch, [erreur, 200])
+    assert llm.generer("s", "u") == "Bonjour [1]"
+    assert len(appels) == 2
+
+
+def test_groq_ne_retente_qu_une_seule_fois(monkeypatch):
+    llm, appels = _groq_simule(monkeypatch, [429, 429, 200])
+    with pytest.raises(ErreurLLM, match="429"):
+        llm.generer("s", "u")
+    assert len(appels) == 2
+
+
+def test_groq_ne_retente_pas_une_erreur_definitive(monkeypatch):
+    llm, appels = _groq_simule(monkeypatch, [401, 200])
+    with pytest.raises(ErreurLLM, match="401"):
+        llm.generer("s", "u")
+    assert len(appels) == 1
+
+
+def test_groq_ne_retente_pas_un_delai_depasse(monkeypatch):
+    import httpx
+    llm, appels = _groq_simule(monkeypatch, [httpx.ReadTimeout("délai dépassé"), 200])
+    with pytest.raises(ErreurLLM, match="injoignable"):
+        llm.generer("s", "u")
+    assert len(appels) == 1

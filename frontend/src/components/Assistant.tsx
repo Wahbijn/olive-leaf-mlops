@@ -1,5 +1,5 @@
 /** Assistant agronomique (RAG) : questions libres ou suggérées, réponses avec sources citées. */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, poserQuestion, ragPret } from '../api'
 import { QUESTIONS } from '../data/questions'
 import { useI18n, type Cle } from '../i18n'
@@ -18,6 +18,72 @@ const LONGUEUR_MAX = 500 // identique à la validation de l'API
 
 /** Les liens ne sont ouverts que s'ils sont en http(s) (jamais javascript:, data:...). */
 const lienSur = (url: string | null) => (url && /^https?:\/\//i.test(url) ? url : null)
+
+/** Gras (**x**) et italique (*x*) -> éléments React ; tout le reste est du texte, échappé par React. */
+function enLigne(texte: string): ReactNode[] {
+  return texte
+    .split(/(\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*)/g)
+    .filter((m) => m !== '')
+    .map((m, i) => {
+      if (/^\*\*.+\*\*$/.test(m)) return <strong key={i}>{m.slice(2, -2)}</strong>
+      if (/^\*[^*]+\*$/.test(m)) return <em key={i}>{m.slice(1, -1)}</em>
+      return m.replace(/\*\*|`/g, '') // marqueurs orphelins : jamais affichés bruts
+    })
+}
+
+const PUCE = /^\s*[-*•]\s+(.*)$/
+const NUMERO = /^\s*(\d+)[.)]\s+(.*)$/
+const TITRE = /^\s*#{1,6}\s+(.*)$/
+
+/** Réponse de l'assistant : paragraphes, listes à puces ou numérotées, titres et gras (sous-ensemble de Markdown). */
+function TexteRiche({ texte }: { texte: string }) {
+  const blocs: ReactNode[] = []
+  let paragraphe: string[] = []
+  let liste: { ordonnee: boolean; items: { numero?: number; texte: string }[] } | null = null
+
+  const fermer = () => {
+    if (paragraphe.length > 0) {
+      const lignes = paragraphe
+      blocs.push(
+        <p key={blocs.length} dir="auto">
+          {lignes.map((l, i) => <span key={i}>{i > 0 && <br />}{enLigne(l)}</span>)}
+        </p>,
+      )
+      paragraphe = []
+    }
+    if (liste) {
+      const { ordonnee, items } = liste
+      const contenu = items.map((it, i) => <li key={i} value={it.numero} dir="auto">{enLigne(it.texte)}</li>)
+      blocs.push(ordonnee ? <ol key={blocs.length}>{contenu}</ol> : <ul key={blocs.length}>{contenu}</ul>)
+      liste = null
+    }
+  }
+
+  for (const ligne of texte.split('\n')) {
+    const puce = PUCE.exec(ligne)
+    const numero = NUMERO.exec(ligne)
+    const titre = TITRE.exec(ligne)
+    if (puce || numero) {
+      const ordonnee = !puce
+      if (paragraphe.length > 0 || (liste && liste.ordonnee !== ordonnee)) fermer()
+      liste ??= { ordonnee, items: [] }
+      liste.items.push(puce ? { texte: puce[1] } : { numero: Number(numero![1]), texte: numero![2] })
+    } else if (titre) {
+      fermer()
+      blocs.push(<p key={blocs.length} dir="auto"><strong>{enLigne(titre[1].replace(/\*\*/g, ''))}</strong></p>)
+    } else if (ligne.trim() === '') {
+      if (!liste) fermer() // une ligne vide entre deux éléments d'une même liste ne la coupe pas
+      else if (paragraphe.length > 0) fermer()
+    } else if (liste && /^\s{2,}\S/.test(ligne)) {
+      liste.items[liste.items.length - 1].texte += ' ' + ligne.trim() // suite indentée d'un élément de liste
+    } else {
+      if (liste) fermer()
+      paragraphe.push(ligne.trim())
+    }
+  }
+  fermer()
+  return <div className={css.riche}>{blocs}</div>
+}
 
 export default function Assistant({ analyse }: { analyse: Analyse }) {
   const { t, lang } = useI18n()
@@ -97,7 +163,7 @@ export default function Assistant({ analyse }: { analyse: Analyse }) {
           {messages.map((m) => (
             <div key={m.id} className={`${css.message} ${m.role === 'user' ? css.utilisateur : css.bot}`}>
               <span className={css.auteur}>{m.role === 'user' ? t('ragYou') : t('ragBot')}</span>
-              <p dir="auto" className={css.texte}>{m.texte}</p>
+              {m.role === 'bot' ? <TexteRiche texte={m.texte} /> : <p dir="auto" className={css.texte}>{m.texte}</p>}
               {m.sources && m.sources.length > 0 && !m.refuse && (
                 <details className={css.sources}>
                   <summary>{t('ragSources', { n: m.sources.length })}</summary>

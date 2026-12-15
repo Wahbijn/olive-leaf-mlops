@@ -1,5 +1,6 @@
 """Clients LLM interchangeables. Un client = une méthode `generer(systeme, utilisateur) -> str`."""
 import os
+import time
 
 
 class ErreurLLM(RuntimeError):
@@ -9,6 +10,17 @@ class ErreurLLM(RuntimeError):
 class LLM:
     def generer(self, systeme: str, utilisateur: str) -> str:
         raise NotImplementedError
+
+
+# Variable d'environnement qui porte la clé de chaque fournisseur (seul son NOM est affiché, jamais sa valeur)
+VARIABLES_CLE = {"anthropic": "ANTHROPIC_API_KEY", "groq": "GROQ_API_KEY"}
+
+
+def verifier_cle(config_llm: dict) -> None:
+    """Lève ErreurLLM si la clé du fournisseur configuré est absente. N'appelle pas le fournisseur."""
+    variable = VARIABLES_CLE.get(config_llm["fournisseur"])
+    if variable and not os.environ.get(variable, "").strip():
+        raise ErreurLLM(f"Clé du fournisseur absente : définir la variable d'environnement {variable} (fichier .env).")
 
 
 class LLMAnthropic(LLM):
@@ -40,7 +52,13 @@ class LLMAnthropic(LLM):
 
 
 class LLMGroq(LLM):
-    """Groq : API compatible OpenAI (https://console.groq.com). Clé dans la variable GROQ_API_KEY."""
+    """Groq : API compatible OpenAI (https://console.groq.com). Clé dans la variable GROQ_API_KEY.
+
+    Une erreur passagère (limite de débit 429, 502, 503 ou coupure réseau) déclenche UNE nouvelle tentative
+    après une courte attente ; pas davantage, pour ne pas allonger l'attente de l'utilisateur."""
+
+    CODES_PASSAGERS = (429, 502, 503)
+    ATTENTE_SECONDES = 1.5
 
     def __init__(self, modele: str, max_tokens: int = 700, temperature: float = 0.2, delai: float = 60,
                  url: str = "https://api.groq.com/openai/v1"):
@@ -59,9 +77,20 @@ class LLMGroq(LLM):
             "messages": [{"role": "system", "content": systeme}, {"role": "user", "content": utilisateur}],
         }
         try:
-            rep = httpx.post(f"{self.url}/chat/completions", json=corps, timeout=self.delai,
-                             headers={"Authorization": f"Bearer {self._cle}"})
-            rep.raise_for_status()
+            for tentative in (1, 2):
+                try:
+                    rep = httpx.post(f"{self.url}/chat/completions", json=corps, timeout=self.delai,
+                                     headers={"Authorization": f"Bearer {self._cle}"})
+                    rep.raise_for_status()
+                    break
+                except (httpx.HTTPStatusError, httpx.TransportError) as e:
+                    # Un délai dépassé n'est pas retenté : l'utilisateur a déjà attendu `delai` secondes
+                    passagere = (e.response.status_code in self.CODES_PASSAGERS
+                                 if isinstance(e, httpx.HTTPStatusError)
+                                 else not isinstance(e, httpx.TimeoutException))
+                    if tentative == 2 or not passagere:
+                        raise
+                    time.sleep(self.ATTENTE_SECONDES)
             texte = rep.json()["choices"][0]["message"]["content"].strip()
         except httpx.HTTPStatusError as e:
             raise ErreurLLM(f"Groq a refusé la requête (code {e.response.status_code}) : {e.response.text[:200]}") from e

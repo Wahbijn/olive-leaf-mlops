@@ -23,7 +23,7 @@ rag:
     # `python -m src.rag.diagnostic "ta question"` (voir README) ; en dessous, l'assistant refuse
     # de répondre au lieu d'inventer.
     score_min:
-      sentence-transformers: 0.76
+      sentence-transformers: 0.74   # 0,76 refusait des questions courtes en arabe (scores 0,746 à 0,756)
       hachage: 0.28
 
   llm:

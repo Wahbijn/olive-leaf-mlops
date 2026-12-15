@@ -112,7 +112,6 @@
 .conseils { order: 10; }
 .envoi { order: 20; }
 .resultat { order: 30; scroll-margin-top: 1rem; }
-.pipelineBloc { order: 32; } /* parcours pas à pas (étapes 1 à 6), après le résultat */
 .colDroite { order: 40; }
 .fiche { order: 50; }
 .assistant { order: 55; } /* RAG (1/3) */

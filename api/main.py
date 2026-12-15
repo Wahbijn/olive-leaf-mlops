@@ -77,13 +77,6 @@ class Sante(BaseModel):
     modeles: list[ModeleSante] = []
 
 
-class VersionModele(BaseModel):
-    nom: str
-    version: str | None = None
-    alias: str | None = None
-    source: str
-
-
 class Classification(BaseModel):
     classe: str                         # classe finale, ou "incertain" si confiance < seuil
     classe_predite: str                 # classe la plus probable, même si incertain
@@ -93,17 +86,10 @@ class Classification(BaseModel):
     seuil: float
 
 
-class Timings(BaseModel):
-    classification_ms: float
-    total_ms: float
-
-
 class Analyse(BaseModel):
     image: str                          # PNG base64 de l'image préparée (224x224), celle vue par le classifieur
     classification: Classification
     heatmap: str | None = None          # PNG base64 Grad-CAM sur l'image préparée
-    versions: dict[str, VersionModele]  # clé : classifieur
-    timings: Timings
 
 
 # ---------- Routes ----------

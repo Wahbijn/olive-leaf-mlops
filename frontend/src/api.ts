@@ -34,7 +34,7 @@ export async function lireSante(): Promise<Sante> {
   return rep.json()
 }
 
-/** Analyse complète : image préparée, classification, Grad-CAM, version du modèle, temps. */
+/** Analyse d'une photo : image préparée, classification, Grad-CAM. */
 export async function predire(fichier: Blob, nom: string): Promise<ReponseChaine> {
   const form = new FormData()
   form.append('fichier', fichier, nom)

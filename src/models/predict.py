@@ -9,7 +9,6 @@ Le modèle est lu dans models/model_V1.pt (écrit par src/models/evaluate.py) et
 import base64
 import io
 import threading
-import time
 
 import matplotlib
 import numpy as np
@@ -79,9 +78,7 @@ class Predicteur:
     # ------------------------------------------------------------------ prédiction
     def predire(self, img: Image.Image, avec_heatmap: bool = True) -> dict:
         """Chaîne complète. Renvoie le contrat ReponseChaine (frontend/src/types.ts)."""
-        debut = time.perf_counter()
         tableau = preparer_image(img, self.taille)
-        debut_classe = time.perf_counter()
         x = self._en_tenseur(tableau)
 
         with self._verrou:
@@ -111,7 +108,6 @@ class Predicteur:
                 couleurs = (matplotlib.colormaps["jet"](cam)[..., :3] * 255).astype(np.uint8)
                 superpose = (0.55 * tableau + 0.45 * couleurs).astype(np.uint8)
                 heatmap = image_en_base64(superpose)
-        t_classe = time.perf_counter() - debut_classe
 
         return {
             "image": image_en_base64(tableau),               # image préparée, celle vue par le classifieur
@@ -124,9 +120,4 @@ class Predicteur:
                 "seuil": self.seuil,
             },
             "heatmap": heatmap,
-            "versions": {"classifieur": self.versions["classifieur"]},
-            "timings": {
-                "classification_ms": round(t_classe * 1000, 1),
-                "total_ms": round((time.perf_counter() - debut) * 1000, 1),
-            },
         }

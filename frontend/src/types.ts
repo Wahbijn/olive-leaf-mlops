@@ -50,30 +50,12 @@ export interface Classification {
   seuil: number // 0 à 1
 }
 
-export interface VersionModele {
-  nom: string
-  version: string | null
-  alias: string | null
-  source: SourceModele
-}
-
-export interface Versions {
-  classifieur: VersionModele
-}
-
-export interface Timings {
-  classification_ms: number
-  total_ms: number
-}
-
 export interface ReponseChaine {
   /** PNG en base64 de l'image préparée (carrée, 224 px), celle vue par le classifieur */
   image: string
   classification: Classification
   /** Grad-CAM en base64, calculé sur l'image préparée */
   heatmap: string | null
-  versions: Versions
-  timings: Timings
 }
 
 /** Une analyse conservée dans l'historique de la session (en mémoire uniquement). */
@@ -83,10 +65,6 @@ export interface Analyse {
   /** Photo « préparée » (carrée, 224 px, comme celle vue par le modèle) */
   photoPreparee: string
   resultat: Prediction
-  /** Photo envoyée, en URL de données (étape 1 du pipeline) */
-  photoOriginale?: string
-  /** Chaîne complète, quand l'API la renvoie */
-  chaine?: ReponseChaine
 }
 
 export const CLASSES: ClasseMaladie[] = ['healthy', 'aculus', 'peacock_spot']
