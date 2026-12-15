@@ -1,0 +1,148 @@
+/* Parcours pas à pas : une carte par étape, empilées en colonne sur mobile, en grille sur ordinateur. */
+.pipeline {
+  background: #fff;
+  border: 1px solid var(--sand-300, #e4dccb);
+  border-radius: 16px;
+  padding: 1.2rem;
+}
+
+.titre {
+  margin: 0 0 0.3rem;
+  font-size: 1.3rem;
+  color: var(--olive-800);
+}
+
+.intro {
+  margin: 0 0 1rem;
+  color: var(--ink-600, #5b5b52);
+}
+
+.etapes {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 900px) {
+  .etapes {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.etape {
+  border: 1px solid var(--sand-300, #e4dccb);
+  border-radius: 12px;
+  padding: 0.9rem;
+  background: var(--sand-100, #faf7f0);
+  min-width: 0;
+}
+
+.titreEtape {
+  margin: 0 0 0.3rem;
+  font-size: 1.05rem;
+  color: var(--olive-800);
+}
+
+.aide {
+  margin: 0 0 0.6rem;
+  font-size: 0.92rem;
+  color: var(--ink-600, #5b5b52);
+}
+
+.ligne {
+  margin: 0.5rem 0 0;
+}
+
+.photo {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.crop {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  margin: 0 auto;
+  border-radius: 10px;
+}
+
+.barres {
+  list-style: none;
+  padding: 0;
+  margin: 0.6rem 0 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.barre {
+  display: grid;
+  grid-template-columns: 6rem 1fr 4rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.92rem;
+}
+
+.piste {
+  position: relative;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--sand-200, #efe9da);
+  overflow: visible;
+}
+
+.remplissage {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.repere {
+  position: absolute;
+  top: -0.2rem;
+  bottom: -0.2rem;
+  width: 2px;
+  background: var(--ink-800, #333);
+}
+
+.valeur {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.versions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.92rem;
+}
+
+.modele {
+  overflow-wrap: anywhere;
+}
+
+.temps {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.2rem 1rem;
+  margin: 0.7rem 0 0;
+  font-size: 0.92rem;
+}
+
+.temps dt {
+  color: var(--ink-600, #5b5b52);
+}
+
+.temps dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

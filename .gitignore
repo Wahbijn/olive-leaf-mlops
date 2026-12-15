@@ -1,0 +1,39 @@
+# Environnement Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+
+# Données et modèles : jamais versionnés (trop lourds), reconstruits en local
+data/raw/*
+!data/raw/.gitkeep
+data/processed/
+/data/interim/
+*.pt
+*.onnx
+
+# Divers
+.vscode/
+.DS_Store
+*.log
+logs/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+
+# Secrets : jamais versionnés
+.env
+.env.*
+!.env.example
+
+# Sorties visuelles des contrôles de données (lourdes, non versionnées)
+reports/data_validation/*/examples/
+
+# RAG : documents téléchargés et index reconstruit en local
+data/rag/docs/*
+data/rag/index/*

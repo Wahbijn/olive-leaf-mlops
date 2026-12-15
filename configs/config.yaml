@@ -1,0 +1,30 @@
+# Configuration générale du projet (chemins, classes, déploiement).
+# Les hyperparamètres (entraînement, découpage, regroupement, robustesse, sélection) sont dans params.yaml.
+
+classes:            # ordre fixé pour tout le projet (index 0, 1, 2)
+  - healthy
+  - aculus
+  - peacock_spot
+
+donnees:
+  sources:                                         # dossiers d'images lus par src/data/make_split.py
+    - data/raw/uguz/dataset
+  correspondance_classes:                          # nom du dossier réel -> classe (insensible à la casse)
+    Healthy: healthy
+    aculus_olearius: aculus
+    olive_peacock_spot: peacock_spot
+    Saglikli: healthy
+    Pas_Akari: aculus
+    Kus_Gozu_Mantari: peacock_spot
+  manifeste: data/interim/manifest.csv             # découpage UNIQUE (train/val/test par groupe de feuilles)
+  images_preparees: data/processed/images_224.npy  # même ordre que le manifeste
+
+pretraitement:
+  taille_image: 224
+
+modele_deploye:
+  pytorch: models/model_V1.pt        # classifieur (écrit par evaluate.py : modèle choisi par params.yaml > selection)
+  onnx: models/model_V1.onnx
+  seuil_confiance: 0.8               # en dessous : réponse "incertain"
+
+resultats: reports/classification

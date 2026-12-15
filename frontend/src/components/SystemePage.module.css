@@ -1,0 +1,79 @@
+/* Page Système / MLOps : cartes empilées, lisibles sur mobile comme sur ordinateur. */
+.page {
+  display: grid;
+  gap: 1rem;
+  max-width: 880px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.haut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.titre {
+  margin: 0;
+  font-size: 1.4rem;
+  color: var(--olive-800);
+}
+
+.intro {
+  margin: 0;
+  color: var(--ink-600, #5b5b52);
+}
+
+.carte {
+  background: #fff;
+  border: 1px solid var(--sand-300, #e4dccb);
+  border-radius: 14px;
+  padding: 1rem 1.2rem;
+}
+
+.sousTitre {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+  color: var(--olive-800);
+}
+
+.url {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-600, #5b5b52);
+  overflow-wrap: anywhere;
+}
+
+.tableau {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.tableau th,
+.tableau td {
+  text-align: start;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--sand-200, #efe9da);
+  overflow-wrap: anywhere;
+}
+
+.liens {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.liens a {
+  color: var(--olive-700, #4f6b2a);
+  font-weight: 600;
+}
+
+.vide {
+  color: var(--ink-600, #5b5b52);
+  margin: 0;
+}

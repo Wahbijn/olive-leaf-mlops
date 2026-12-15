@@ -1,0 +1,64 @@
+# Hyperparamètres du projet. Chemins et classes : configs/config.yaml.
+
+decoupage:                # UN SEUL découpage, par groupe de feuilles (src/data/make_split.py) :
+  train: 0.7              # aucune copie d'une même feuille dans deux splits
+  val: 0.2
+  test: 0.1
+  seed: 42                # graine du découpage par groupe et de l'entraînement
+
+regroupement:             # détection des « mêmes feuilles » (src/data/similarity.py)
+  seuil: auto             # auto = calibré sur les plus proches voisins d'une autre classe, ou un nombre (ex. 0.97)
+  quantile_calibration: 0.995
+  seuil_min: 0.90
+  batch: 32
+
+entrainement:
+  batch_size: 16          # 16 : au-delà (24+), cuDNN fp16 (AMP) produit des NaN sur GTX 1650
+  num_workers: 0          # 0 : stable sous Windows (2 workers ont planté en smoke test : DataLoader worker exited)
+
+augmentation:
+  random_resized_crop_scale: [0.8, 1.0]
+  flip_horizontal: true
+  flip_vertical: true
+  color_jitter_standard: {brightness: 0.2, contrast: 0.2, saturation: 0.2}
+  color_jitter_renforce: {brightness: 0.5, contrast: 0.5, saturation: 0.3, hue: 0.03}
+
+robustesse:               # évaluation de robustesse sur le test (remplace l'ancien test externe)
+  seed: 42                # toutes les corruptions sont déterministes à graine fixe
+  corruptions:            # trois sévérités par type, de la plus faible à la plus forte
+    luminosite_basse: [0.7, 0.5, 0.3]        # facteur multiplicatif
+    luminosite_haute: [1.3, 1.6, 2.0]
+    flou_gaussien: [1.0, 2.0, 3.0]           # rayon (pixels)
+    bruit_gaussien: [10, 25, 40]             # écart-type (sur 0-255)
+    compression_jpeg: [60, 30, 10]           # qualité JPEG
+    balance_couleurs: [0.1, 0.2, 0.3]        # décalage par canal (signe tiré à la graine)
+    rotation_fond: [5, 10, 20]               # rotation en degrés, fond remplacé par une couleur aléatoire
+
+selection:                # règle de choix du modèle déployé (evaluate.py -> selection.json)
+  metrique: robustesse_f1       # on maximise la F1 macro moyenne sur les corruptions
+  f1_min: 0.95                  # contrainte : F1 macro sur le test propre >= f1_min
+  budget_cpu_ms: 150            # contrainte : temps CPU par image <= budget
+
+debug:                          # SMOKE TESTS UNIQUEMENT : null en production
+  epochs: null                  # ex. 1 : remplace epochs_max de chaque modèle
+
+modeles:
+  resnet50_baseline:
+    architecture: resnet50
+    lr: 1.0e-4
+    epochs_max: 15
+    patience: 4
+    color_jitter: standard
+  efficientnet_b0_lr1e-4:
+    architecture: efficientnet_b0
+    lr: 1.0e-4
+    epochs_max: 15
+    patience: 4
+    color_jitter: standard
+  # Architectures supportées mais non entraînées ici : convnext_tiny, swin_t (src/models/architectures.py).
+
+validation_croisee:       # validation croisée par groupes (src/models/cross_validation.py) : lancée à la main
+  modele: resnet50_baseline   # clé de modeles : architecture, lr et batch utilisés pour chaque pli
+  k: 3                         # nombre de plis (StratifiedGroupKFold : classes équilibrées, groupes jamais coupés)
+  epochs: 2                 # durée réduite par pli : estimation de la variance, pas un entraînement final
+  seed: 42

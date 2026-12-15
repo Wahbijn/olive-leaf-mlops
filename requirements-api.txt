@@ -1,0 +1,10 @@
+# Dépendances minimales pour servir l'API (sans entraînement ni tests).
+# torch / torchvision : à installer avant ce fichier (version CPU ou GPU, voir https://pytorch.org/get-started/locally/).
+numpy>=1.26
+pillow>=10.0
+matplotlib>=3.8
+pyyaml>=6.0
+python-dotenv>=1.0
+fastapi>=0.111
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
