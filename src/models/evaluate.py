@@ -16,6 +16,7 @@ Pour le modèle choisi :
 
 Sorties : reports/classification/{comparaison_modeles.csv, robustesse.csv, robustesse.png,
           seuils_confiance.csv, drift_ks.png, matrices_confusion_test.png, metriques.json, selection.json}
+          + run MLflow « evaluation » (src/tracking/mlflow_utils.py : Databricks ou repli local mlruns/)
 """
 import argparse
 import copy
@@ -96,6 +97,42 @@ def exporter_onnx(modele, chemin):
     if relatif > 1e-4:
         raise RuntimeError(f"Export ONNX incohérent (écart max {ecart:.2e}, relatif {relatif:.2e})")
     return ecart
+
+
+# ---------------------------------------------------------------- suivi MLflow
+RAPPORTS_MLFLOW = ["comparaison_modeles.csv", "robustesse.csv", "robustesse.png", "seuils_confiance.csv",
+                   "drift_ks.png", "matrices_confusion_test.png", "metriques.json", "selection.json"]
+
+
+def journaliser_mlflow(dossier_res, disponibles, seuil, sel, comparaison_df, decision, final):
+    """Un run MLflow « evaluation » : règle de sélection, métriques par modèle et du modèle choisi, rapports."""
+    import mlflow
+
+    from src.tracking.mlflow_utils import run
+
+    with run("evaluation", tags={"etape": "evaluation", "modele_choisi": decision["choisi"],
+                                 "donnees_md5": decision["donnees_md5"]}):
+        mlflow.log_params({
+            "seuil_confiance": seuil,
+            "f1_min": sel["f1_min"],
+            "budget_cpu_ms": sel["budget_cpu_ms"],
+            "metrique_selection": sel["metrique"],
+            "modeles_evalues": ",".join(disponibles),
+            "modele_choisi": decision["choisi"],
+        })
+        for ligne in comparaison_df.to_dict("records"):
+            nom = ligne["modele"]
+            mlflow.log_metrics({
+                f"f1_macro_{nom}": float(ligne["F1 macro"]),
+                f"exactitude_{nom}": float(ligne["exactitude"]),
+                f"robustesse_f1_{nom}": float(ligne["robustesse_f1"]),
+                f"temps_cpu_ms_{nom}": float(ligne["temps CPU (ms/img)"]),
+            })
+        mlflow.log_metrics({k: float(v) for k, v in final.items()
+                            if isinstance(v, (int, float)) and not isinstance(v, bool)})
+        for nom in RAPPORTS_MLFLOW:
+            if (dossier_res / nom).exists():
+                mlflow.log_artifact(str(dossier_res / nom), artifact_path="rapports")
 
 
 # ---------------------------------------------------------------- métriques
@@ -290,6 +327,8 @@ def main():
 
     print(f"\nOK {choisi} exporté -> models/model_V1.pt + model_V1.onnx (écart ONNX {ecart:.1e})")
     print(json.dumps(final, indent=2, ensure_ascii=False))
+
+    journaliser_mlflow(dossier_res, disponibles, seuil, sel, comparaison_df, decision, final)
 
 
 if __name__ == "__main__":

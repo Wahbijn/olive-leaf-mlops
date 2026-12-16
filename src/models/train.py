@@ -7,10 +7,12 @@ Lancement (depuis la racine du projet) :
 Sorties :
     models/<modele>.pt                         poids + métadonnées (format lu par predict.py)
     reports/classification/historique_<modele>.csv          courbes par époque
+    run MLflow nommé <modele> (src/tracking/mlflow_utils.py : Databricks ou repli local mlruns/)
 """
 import argparse
 import time
 
+import mlflow
 import numpy as np
 import pandas as pd
 import torch
@@ -20,6 +22,7 @@ from torch.utils.data import DataLoader, Dataset
 
 from src.features.feature_extraction import ECART, MOYENNE, chemin_images_preparees, transformations
 from src.models.architectures import creer_modele
+from src.tracking.mlflow_utils import run
 from src.utils import RACINE, charger_config, charger_params, fixer_graine
 
 
@@ -117,59 +120,75 @@ def main():
 
     meilleur_f1, attente, historique = -1.0, 0, []
     epochs = params.get("debug", {}).get("epochs") or p["epochs_max"]   # debug.epochs : smoke tests
-    for epoch in range(1, epochs + 1):
-        debut = time.time()
-        modele.train()
-        somme_perte, bons, total = 0.0, 0, 0
-        for images, etiquettes in loaders["train"]:
-            images, etiquettes = images.to(appareil), etiquettes.to(appareil)
-            optimiseur.zero_grad(set_to_none=True)
-            with torch.autocast(device_type="cuda", enabled=(appareil == "cuda")):
-                sorties = modele(images)
-                perte = critere(sorties, etiquettes)
-            if not torch.isfinite(perte):          # arrêt explicite plutôt qu'un entraînement silencieusement NaN
-                raise RuntimeError(f"Perte non finie (époque {epoch}) : réduire batch_size dans params.yaml")
-            scaler.scale(perte).backward()
-            scaler.step(optimiseur)
-            scaler.update()
-            somme_perte += perte.item() * len(etiquettes)
-            bons += (sorties.argmax(1) == etiquettes).sum().item()
-            total += len(etiquettes)
+    with run(args.modele, tags={"modele": args.modele, "etape": "entrainement"}):
+        mlflow.log_params({
+            "modele": args.modele,
+            "architecture": p["architecture"],
+            "lr": p["lr"],
+            "epochs": epochs,
+            "epochs_max": p["epochs_max"],
+            "patience": p["patience"],
+            "batch_size": lot,
+            "taille_image": taille,
+            "seed": params["decoupage"]["seed"],
+            "color_jitter": p["color_jitter"],
+        })
+        for epoch in range(1, epochs + 1):
+            debut = time.time()
+            modele.train()
+            somme_perte, bons, total = 0.0, 0, 0
+            for images, etiquettes in loaders["train"]:
+                images, etiquettes = images.to(appareil), etiquettes.to(appareil)
+                optimiseur.zero_grad(set_to_none=True)
+                with torch.autocast(device_type="cuda", enabled=(appareil == "cuda")):
+                    sorties = modele(images)
+                    perte = critere(sorties, etiquettes)
+                if not torch.isfinite(perte):          # arrêt explicite plutôt qu'un entraînement silencieusement NaN
+                    raise RuntimeError(f"Perte non finie (époque {epoch}) : réduire batch_size dans params.yaml")
+                scaler.scale(perte).backward()
+                scaler.step(optimiseur)
+                scaler.update()
+                somme_perte += perte.item() * len(etiquettes)
+                bons += (sorties.argmax(1) == etiquettes).sum().item()
+                total += len(etiquettes)
 
-        y_val, p_val, _ = predire(modele, loaders["val"], appareil)
-        ligne = {
-            "epoch": epoch,
-            "perte_train": somme_perte / total,
-            "acc_train": bons / total,
-            "acc_val": accuracy_score(y_val, p_val),
-            "f1_val": f1_score(y_val, p_val, average="macro"),
-        }
-        historique.append(ligne)
-        print(f"Époque {epoch:2d} | perte {ligne['perte_train']:.3f} | acc train {ligne['acc_train']:.3f} "
-              f"| acc val {ligne['acc_val']:.3f} | F1 val {ligne['f1_val']:.3f} | {time.time() - debut:.0f}s")
-
-        if ligne["f1_val"] > meilleur_f1:
-            meilleur_f1, attente = ligne["f1_val"], 0
-            torch.save({
-                "state_dict": modele.state_dict(),
-                "architecture": p["architecture"],
-                "classes": classes,
-                "taille_entree": taille,
-                "moyenne": MOYENNE,
-                "ecart": ECART,
-                "modele": args.modele,
+            y_val, p_val, _ = predire(modele, loaders["val"], appareil)
+            ligne = {
                 "epoch": epoch,
-                "meilleur_f1_val": meilleur_f1,
-            }, chemin_modele)
-            print("   -> meilleur modèle sauvegardé")
-        else:
-            attente += 1
-            if attente >= p["patience"]:
-                print(f"Arrêt anticipé (pas d'amélioration depuis {p['patience']} époques)")
-                break
+                "perte_train": somme_perte / total,
+                "acc_train": bons / total,
+                "acc_val": accuracy_score(y_val, p_val),
+                "f1_val": f1_score(y_val, p_val, average="macro"),
+            }
+            historique.append(ligne)
+            mlflow.log_metrics({k: float(v) for k, v in ligne.items() if k != "epoch"}, step=epoch)
+            print(f"Époque {epoch:2d} | perte {ligne['perte_train']:.3f} | acc train {ligne['acc_train']:.3f} "
+                  f"| acc val {ligne['acc_val']:.3f} | F1 val {ligne['f1_val']:.3f} | {time.time() - debut:.0f}s")
 
-    chemin_hist = dossier_res / f"historique_{args.modele}.csv"
-    pd.DataFrame(historique).to_csv(chemin_hist, index=False)
+            if ligne["f1_val"] > meilleur_f1:
+                meilleur_f1, attente = ligne["f1_val"], 0
+                torch.save({
+                    "state_dict": modele.state_dict(),
+                    "architecture": p["architecture"],
+                    "classes": classes,
+                    "taille_entree": taille,
+                    "moyenne": MOYENNE,
+                    "ecart": ECART,
+                    "modele": args.modele,
+                    "epoch": epoch,
+                    "meilleur_f1_val": meilleur_f1,
+                }, chemin_modele)
+                print("   -> meilleur modèle sauvegardé")
+            else:
+                attente += 1
+                if attente >= p["patience"]:
+                    print(f"Arrêt anticipé (pas d'amélioration depuis {p['patience']} époques)")
+                    break
+
+        chemin_hist = dossier_res / f"historique_{args.modele}.csv"
+        pd.DataFrame(historique).to_csv(chemin_hist, index=False)
+        mlflow.log_metrics({"meilleur_f1_val": float(meilleur_f1), "epochs_effectuees": len(historique)})
+        mlflow.log_artifact(str(chemin_hist))
     print(f"\nMeilleur F1 validation ({args.modele}) : {meilleur_f1:.4f} -> {chemin_modele.relative_to(RACINE)}")
 
 

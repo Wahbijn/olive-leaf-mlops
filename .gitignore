@@ -19,6 +19,11 @@ data/interim/*
 *.onnx
 *.npy
 
+# MLflow : repli local (le suivi principal est sur Databricks)
+mlruns/
+mlflow.db
+mlartifacts/
+
 # DVC : cache, tmp et identifiants (.dvc/config.local) déjà exclus par .dvc/.gitignore
 .dvc/config.local
 .dvc/cache/

@@ -20,6 +20,7 @@ onnxruntime>=1.18
 
 # --- Versionnement des données et pipeline ---
 dvc[s3]                 # remote Backblaze B2 (compatible S3) : voir dvc.yaml
+mlflow>=3.0,<4          # suivi des expériences (Databricks ou repli local mlruns/) : src/tracking/mlflow_utils.py
 
 # --- API ---
 fastapi>=0.111
