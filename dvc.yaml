@@ -1,0 +1,110 @@
+# Pipeline de classification (feuilles d'olivier).
+# Les images brutes (data/raw/uguz/dataset) ne sont pas versionnées : elles sont fournies par Kaggle.
+# Hyperparamètres : params.yaml (+ quelques clés de configs/config.yaml).
+
+stages:
+  split:
+    cmd: python -m src.data.make_split
+    deps:
+      - src/data/make_split.py
+      - src/data/similarity.py
+      - data/raw/uguz/dataset
+    params:
+      - decoupage
+      - regroupement
+      - configs/config.yaml:
+          - donnees.sources
+          - donnees.correspondance_classes
+    outs:
+      - data/interim/manifest.csv
+      - data/interim/embeddings.npy
+      - reports/data_validation/label_conflicts.csv:
+          cache: false
+    metrics:
+      - reports/data_validation/split.json:
+          cache: false
+
+  preparation:
+    cmd: python -m src.features.feature_extraction
+    deps:
+      - src/features/feature_extraction.py
+      - src/utils.py
+      - data/interim/manifest.csv
+      - data/raw/uguz/dataset
+    params:
+      - configs/config.yaml:
+          - pretraitement.taille_image
+    outs:
+      - data/processed/images_224.npy
+
+  entrainement:
+    foreach:
+      - resnet50_baseline
+      - efficientnet_b0_lr1e-4
+    do:
+      cmd: python -m src.models.train --modele ${item}
+      deps:
+        - src/models/train.py
+        - src/models/architectures.py
+        - src/features/feature_extraction.py
+        - src/utils.py
+        - data/interim/manifest.csv
+        - data/processed/images_224.npy
+      params:
+        - modeles.${item}
+        - entrainement
+        - augmentation
+        - decoupage.seed
+        - debug.epochs
+        - configs/config.yaml:
+            - classes
+            - pretraitement.taille_image
+      outs:
+        - models/${item}.pt
+      plots:
+        - reports/classification/historique_${item}.csv:
+            cache: false
+            x: epoch
+
+  evaluation:
+    cmd: python -m src.models.evaluate
+    deps:
+      - src/models/evaluate.py
+      - src/models/architectures.py
+      - src/evaluation/corruptions.py
+      - src/evaluation/selection.py
+      - src/features/feature_extraction.py
+      - src/utils.py
+      - data/interim/manifest.csv
+      - data/processed/images_224.npy
+      - data/raw/uguz/dataset
+      - models/resnet50_baseline.pt
+      - models/efficientnet_b0_lr1e-4.pt
+    params:
+      - robustesse
+      - selection
+      - configs/config.yaml:
+          - classes
+          - pretraitement.taille_image
+          - modele_deploye.seuil_confiance
+    outs:
+      - models/model_V1.pt
+      - models/model_V1.onnx
+      - reports/classification/comparaison_modeles.csv:
+          cache: false
+      - reports/classification/robustesse.csv:
+          cache: false
+      - reports/classification/seuils_confiance.csv:
+          cache: false
+      - reports/classification/selection.json:
+          cache: false
+    metrics:
+      - reports/classification/metriques.json:
+          cache: false
+    plots:
+      - reports/classification/robustesse.png:
+          cache: false
+      - reports/classification/drift_ks.png:
+          cache: false
+      - reports/classification/matrices_confusion_test.png:
+          cache: false

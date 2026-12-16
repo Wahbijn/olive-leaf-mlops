@@ -18,6 +18,9 @@ torchvision>=0.18
 onnx>=1.16              # export ONNX (src/models/evaluate.py)
 onnxruntime>=1.18
 
+# --- Versionnement des données et pipeline ---
+dvc[s3]                 # remote Backblaze B2 (compatible S3) : voir dvc.yaml
+
 # --- API ---
 fastapi>=0.111
 uvicorn[standard]>=0.30

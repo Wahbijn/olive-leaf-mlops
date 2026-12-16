@@ -8,12 +8,21 @@ __pycache__/
 .ruff_cache/
 
 # Données et modèles : jamais versionnés (trop lourds), reconstruits en local
+# (contenu des dossiers ignoré, mais les .gitignore générés par DVC restent commitables)
 data/raw/*
 !data/raw/.gitkeep
-data/processed/
-/data/interim/
+data/processed/*
+!data/processed/.gitignore
+data/interim/*
+!data/interim/.gitignore
 *.pt
 *.onnx
+*.npy
+
+# DVC : cache, tmp et identifiants (.dvc/config.local) déjà exclus par .dvc/.gitignore
+.dvc/config.local
+.dvc/cache/
+.dvc/tmp/
 
 # Divers
 .vscode/
